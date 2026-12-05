@@ -18,6 +18,7 @@ const NRW_BOUNDARY_ASSET_URL = `${import.meta.env.BASE_URL}assets/nrw.geojson`;
 const KREIS_VIERSEN_COVERAGE_ASSET_URL = `${import.meta.env.BASE_URL}assets/coverage/kreis-viersen.geojson`;
 const URAUFNAHME_COVERAGE_ASSET_URL = `${import.meta.env.BASE_URL}assets/coverage/uraufnahme.geojson`;
 const TRANCHOT_COVERAGE_ASSET_URL = `${import.meta.env.BASE_URL}assets/coverage/tranchot.geojson`;
+const RVR_COVERAGE_ASSET_URL = `${import.meta.env.BASE_URL}assets/coverage/rvr.geojson`;
 const KREIS_VIERSEN_TIMELINE_ASSET_URL = `${import.meta.env.BASE_URL}assets/pdf/kreis-viersen-zeitstrahl.png`;
 const KREIS_VIERSEN_URGEMARKUNGEN_PDF_URL = `${import.meta.env.BASE_URL}assets/pdf/kreis-viersen-urgemarkungen.pdf`;
 const GEOBASIS_NRW_CURRENT_AERIAL_INFO_URL = 'https://www.bezreg-koeln.nrw.de/geobasis-nrw/produkte-und-dienste/luftbild-und-satellitenbildinformationen/aktuelle-luftbild-und';
@@ -35,11 +36,17 @@ const KREIS_VIERSEN_CONTACT_PHONE_URL = 'tel:+492162391130';
 const KREIS_VIERSEN_CONTACT_EMAIL_URL = 'mailto:katasteramt@kreis-viersen.de';
 const KREIS_VIERSEN_HISTORICAL_TRACE_URL = 'https://www.kreis-viersen.de/service/dienstleistungen/historische-rueckverfolgung';
 const WMS_BASE_URL = 'https://www.wms.nrw.de/geobasis';
+const RVR_DOP_WMS_URL = 'https://geodaten.metropoleruhr.de/dop/dop';
+const RVR_AERIAL_INFO_URL = 'https://www.rvr.ruhr/daten-digitales/geodaten/luftbilder/';
+const RVR_LICENSE_URL = 'https://www.govdata.de/dl-de/by-2-0';
+const RVR_LICENSE_LABEL = 'Datenlizenz Deutschland – Namensnennung – Version 2.0';
+const RVR_PDF_ATTRIBUTION = `© RVR, ${RVR_LICENSE_LABEL}`;
 const HIST_DOP_1951_1969_ATTRIBUTION = 'Geobasis NRW, Urheber: Hansa Luftbild AG, Eigentümer: Landesarchiv NRW, Bestand: RW 0230 · Datenlizenz Deutschland – Namensnennung – Version 2.0';
 const COVERAGE_NRW = 'nrw';
 const COVERAGE_KREIS_VIERSEN = 'kreis-viersen';
 const COVERAGE_URAUFNAHME = 'uraufnahme';
 const COVERAGE_TRANCHOT = 'tranchot';
+const COVERAGE_RVR = 'rvr';
 const NRW_BOUNDARY_SOURCE_ID = 'nrw-boundary-source';
 const NRW_BOUNDARY_CASING_LAYER_ID = 'nrw-boundary-casing';
 const NRW_BOUNDARY_LINE_LAYER_ID = 'nrw-boundary-line';
@@ -222,6 +229,18 @@ const services = [
     shortLabel: 'vDOP',
     infoLayer: 'nw_vdop_info',
     imageLayer: () => 'nw_vdop_rgb'
+  },
+  {
+    id: 'rvr_dop',
+    url: RVR_DOP_WMS_URL,
+    label: 'Digitale Orthophotos RVR',
+    shortLabel: 'RVR DOP',
+    imageLayer: () => 'DOP',
+    format: 'image/png',
+    timeValues: Array.from({ length: 20 }, (_, index) => String(2006 + index)),
+    coverage: COVERAGE_RVR,
+    attribution: `© RVR, <a href="${RVR_LICENSE_URL}" target="_blank" rel="noopener noreferrer">${RVR_LICENSE_LABEL}</a>`,
+    pdfAttribution: RVR_PDF_ATTRIBUTION
   }
 ];
 
@@ -411,6 +430,10 @@ const hoverCoverageDefinitions = new Map([
     title: 'Luftbilder NRW',
     detail: 'Jahrgänge nach Klick ermitteln'
   }],
+  ['rvr_dop', {
+    title: 'Digitale Orthophotos RVR',
+    detail: 'Jahrgänge nach Klick ermitteln'
+  }],
   ...supplementalMapServices.map(service => [service.id, {
     title: service.label,
     detail: service.hoverDetail
@@ -442,7 +465,8 @@ const aerialPermalinkAliases = new Map([
   ['wms_nw_hist_idop', { alias: 'hidop', historical: true }],
   ['wms_nw_dop', { alias: 'dop', historical: false }],
   ['wms_nw_idop', { alias: 'idop', historical: false }],
-  ['wms_nw_vdop', { alias: 'vdop', historical: false }]
+  ['wms_nw_vdop', { alias: 'vdop', historical: false }],
+  ['rvr_dop', { alias: 'rvr', historical: true }]
 ]);
 
 const metadataPermalinkAliases = new Map([
@@ -547,20 +571,18 @@ function getPermalinkLayerToken(layer) {
 async function detectOsmTileUrl() {
   try {
     const response = await fetch(OSM_BLOCK_TEST_URL, { cache: 'no-store' });
-    const contentType = response.headers.get('content-type') ?? '';
-    const contentLength = response.headers.get('content-length') ?? '';
-    const cacheControl = response.headers.get('cache-control') ?? '';
+    const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    const cacheControl = (response.headers.get('cache-control') ?? '').toLowerCase();
 
-    if (
-      response.status === 200
-      && contentType === 'image/png'
-      && contentLength === '6987'
-      && cacheControl.includes('no-cache')
-    ) {
+    if (!response.ok || !contentType.startsWith('image/') || response.headers.has('x-blocked')) {
+      return OSM_FALLBACK_TILE_URL;
+    }
+
+    if (contentType === 'image/png' && cacheControl.includes('no-cache')) {
       return OSM_FALLBACK_TILE_URL;
     }
   } catch {
-    return OSM_PRIMARY_TILE_URL;
+    return OSM_FALLBACK_TILE_URL;
   }
 
   return OSM_PRIMARY_TILE_URL;
@@ -606,9 +628,13 @@ const state = {
   tranchotCoverageFeature: null,
   tranchotCoveragePromise: null,
   tranchotCoverageError: null,
+  rvrCoverageFeature: null,
+  rvrCoveragePromise: null,
+  rvrCoverageError: null,
   availableSupplementalMapIds: new Set(),
   selectedSupplementalMapIds: new Set(),
   availabilityStatusKey: null,
+  availabilityLngLat: null,
   photonAbortController: null,
   photonLastErrorAt: 0,
   geocoderHighlightMarker: null,
@@ -790,6 +816,16 @@ window.addEventListener('resize', () => {
 });
 applyAppMode(startupPermalink ? APP_MODE_ADVANCED : APP_MODE_SIMPLE);
 updateZoomLevelUi();
+
+// Die RVR-Abdeckung unabhängig vom Laden der Basiskarte und anderer Abdeckungen laden.
+ensureRvrCoverageLoaded()
+  .then(() => {
+    if (state.availabilityLngLat) updateAvailabilityStatus(state.availabilityLngLat);
+  })
+  .catch(error => {
+    console.error('RVR-Abdeckung konnte nicht geladen werden:', error);
+    showToast('Die Abdeckung des RVR konnte nicht geladen werden.');
+  });
 
 function createPhotonGeocoderApi() {
   return {
@@ -1221,6 +1257,43 @@ async function ensureTranchotCoverageLoaded() {
   return state.tranchotCoveragePromise;
 }
 
+async function ensureRvrCoverageLoaded() {
+  if (state.rvrCoverageFeature) return state.rvrCoverageFeature;
+  if (state.rvrCoverageError) throw state.rvrCoverageError;
+
+  if (!state.rvrCoveragePromise) {
+    state.rvrCoveragePromise = fetch(RVR_COVERAGE_ASSET_URL, {
+      headers: { Accept: 'application/geo+json,application/json' }
+    })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} beim Laden von ${RVR_COVERAGE_ASSET_URL}`);
+        }
+        return response.json();
+      })
+      .then(geojson => {
+        const feature = geojson?.type === 'FeatureCollection'
+          ? geojson.features?.find(item => ['Polygon', 'MultiPolygon'].includes(item?.geometry?.type))
+          : geojson?.type === 'Feature'
+            ? geojson
+            : null;
+
+        if (!feature || !['Polygon', 'MultiPolygon'].includes(feature.geometry?.type)) {
+          throw new Error('Das RVR-Coverage-Asset enthält keine Polygon- oder MultiPolygon-Fläche.');
+        }
+
+        state.rvrCoverageFeature = feature;
+        return feature;
+      })
+      .catch(error => {
+        state.rvrCoverageError = error;
+        throw error;
+      });
+  }
+
+  return state.rvrCoveragePromise;
+}
+
 function isPointInsideCoverage(lngLat, feature) {
   if (!lngLat || !feature) return false;
 
@@ -1239,6 +1312,7 @@ function isPointInsideCoverage(lngLat, feature) {
 function updateAvailabilityStatus(lngLat) {
   if (state.appMode !== APP_MODE_ADVANCED) return;
   if (!lngLat || !elements.availabilityList) return;
+  state.availabilityLngLat = lngLat;
 
   const availableServices = [];
   let loadedCoverageCount = 0;
@@ -1262,11 +1336,18 @@ function updateAvailabilityStatus(lngLat) {
     insideTranchot = isPointInsideCoverage(lngLat, state.tranchotCoverageFeature);
   }
 
+  if (state.rvrCoverageFeature) {
+    loadedCoverageCount += 1;
+    if (isPointInsideCoverage(lngLat, state.rvrCoverageFeature)) {
+      availableServices.push(hoverCoverageDefinitions.get('rvr_dop'));
+    }
+  }
+
   if (state.nrwBoundaryFeature) {
     loadedCoverageCount += 1;
     insideNrw = isPointInsideCoverage(lngLat, state.nrwBoundaryFeature);
     if (insideNrw) {
-      availableServices.push(hoverCoverageDefinitions.get('aerial-images-nrw'));
+      availableServices.unshift(hoverCoverageDefinitions.get('aerial-images-nrw'));
 
       for (const service of sortSupplementalMapsByYearDescending(supplementalMapServices)) {
         if (service.coverage !== COVERAGE_KREIS_VIERSEN
@@ -1335,6 +1416,7 @@ function renderAvailabilityStatus(services, fallbackText = 'Keine eingebundenen 
 }
 
 function resetAvailabilityStatus() {
+  state.availabilityLngLat = null;
   if (state.appMode !== APP_MODE_ADVANCED) return;
   renderAvailabilityStatus([], 'Maus über die Karte bewegen');
 }
@@ -1441,10 +1523,14 @@ function buildPermalinkLayerConfig(item, batchId, index) {
   if (result) {
     return {
       ...common,
-      title: `${formatDate(result.date)} · ${result.serviceShortLabel}`,
-      subtitle: result.imageLayer,
+      title: getAerialLayerTitle(result),
+      subtitle: result.serviceId === 'rvr_dop'
+        ? formatRvrFlightDates(result)
+        : result.imageLayer,
       date: result.date,
+      ...(result.serviceId === 'rvr_dop' ? { queryCoordinates: result.queryCoordinates, flightDates: result.flightDates } : {}),
       year: result.year,
+      time: result.time,
       serviceShortLabel: result.serviceShortLabel,
       serviceId: result.serviceId,
       wmsLayer: result.imageLayer,
@@ -1583,6 +1669,7 @@ function applyLoadedLayerVisibilityForMode() {
 function applyAppMode(mode) {
   const normalizedMode = mode === APP_MODE_ADVANCED ? APP_MODE_ADVANCED : APP_MODE_SIMPLE;
   state.appMode = normalizedMode;
+  state.availabilityLngLat = null;
   const simpleMode = normalizedMode === APP_MODE_SIMPLE;
 
   document.body.dataset.appMode = normalizedMode;
@@ -1858,15 +1945,19 @@ function buildSimpleExportLayers(results, supplementalServices) {
   const aerialLayers = [];
 
   for (const result of sortedAerialResults) {
-    const imageKey = `${result.serviceId}|${result.imageLayer}`;
+    const imageKey = `${result.serviceId}|${result.imageLayer}|${result.time ?? ''}`;
     if (addedImageKeys.has(imageKey)) continue;
     addedImageKeys.add(imageKey);
     aerialLayers.push({
       id: `simple-aerial-${aerialLayers.length}`,
-      title: `${formatDate(result.date)} · ${result.serviceShortLabel}`,
-      subtitle: result.imageLayer,
+      title: getAerialLayerTitle(result),
+      subtitle: result.serviceId === 'rvr_dop'
+        ? formatRvrFlightDates(result)
+        : result.imageLayer,
       date: result.date,
+      ...(result.serviceId === 'rvr_dop' ? { queryCoordinates: result.queryCoordinates, flightDates: result.flightDates } : {}),
       year: result.year,
+      time: result.time,
       serviceShortLabel: result.serviceShortLabel,
       serviceId: result.serviceId,
       wmsLayer: result.imageLayer,
@@ -2069,7 +2160,7 @@ async function queryAtPositionSimple(lngLat, { showDialog = true, autoExport = f
   if (autoExport) {
     setAutoPrintStatus({
       title: 'Inhalte werden ermittelt',
-      text: 'Die fünf Luftbilddienste werden parallel abgefragt.'
+      text: 'Die Luftbilddienste werden parallel abgefragt.'
     });
   }
 
@@ -2101,8 +2192,8 @@ async function queryAtPositionSimple(lngLat, { showDialog = true, autoExport = f
 
   if (failures.length === services.length) {
     elements.simpleErrorText.textContent = supplementalServicesAtPoint.length > 0
-      ? 'Keiner der fünf Luftbilddienste konnte ausgewertet werden. Die verfügbaren Kartenwerke können dennoch exportiert werden.'
-      : 'Keiner der fünf Luftbilddienste konnte ausgewertet werden.';
+      ? 'Keiner der Luftbilddienste konnte ausgewertet werden. Die verfügbaren Kartenwerke können dennoch exportiert werden.'
+      : 'Keiner der Luftbilddienste konnte ausgewertet werden.';
   } else if (failures.length > 0) {
     elements.simpleErrorText.textContent = `${failures.length} von ${services.length} Luftbilddiensten konnten nicht ausgewertet werden. Die übrigen Inhalte werden angeboten.`;
   }
@@ -2227,7 +2318,7 @@ async function queryAtPositionAdvanced(lngLat) {
   // angeklickten Punkt dasselbe Bildflugdatum, ist der aktuelle DOP-Eintrag
   // maßgeblich. Der historische Doppel-Eintrag wird bereits vor der Anzeige
   // entfernt und kann dadurch auch nicht als zusätzlicher Kartenlayer geladen
-  // werden.
+  // werden. RVR entfällt bereits bei einem übereinstimmenden Bildflugdatum.
   state.results = preferCurrentDopForSameDate([...unique.values()]);
   state.selectedKeys = new Set(state.results.map(item => item.key));
 
@@ -2244,8 +2335,8 @@ async function queryAtPositionAdvanced(lngLat) {
   if (failures.length === services.length) {
     elements.errorState.hidden = false;
     elements.errorText.textContent = hasSupplementalMaps
-      ? 'Keiner der fünf Luftbilddienste konnte abgefragt werden. Die verfügbaren weiteren Karten können dennoch geladen werden.'
-      : 'Keiner der fünf NRW-WMS konnte abgefragt werden. Prüfen Sie Serverzugang und Netzwerkverbindung.';
+      ? 'Keiner der Luftbilddienste konnte abgefragt werden. Die verfügbaren weiteren Karten können dennoch geladen werden.'
+      : 'Keiner der Luftbilddienste konnte abgefragt werden. Prüfen Sie Serverzugang und Netzwerkverbindung.';
   } else if (failures.length) {
     elements.errorText.textContent = `${failures.length} von ${services.length} Luftbilddiensten konnten nicht ausgewertet werden; die übrigen Ergebnisse werden angezeigt.`;
   }
@@ -2255,8 +2346,127 @@ async function queryAtPositionAdvanced(lngLat) {
   }
 }
 
+let rvrMetadataLayerPromise = null;
+
+function getDirectXmlChildText(node, localName) {
+  for (const child of node?.children ?? []) {
+    if (child.localName === localName) return child.textContent?.trim() ?? '';
+  }
+  return '';
+}
+
+async function getRvrMetadataLayerName(service) {
+  if (!rvrMetadataLayerPromise) {
+    const params = new URLSearchParams({
+      SERVICE: 'WMS',
+      VERSION: '1.3.0',
+      REQUEST: 'GetCapabilities'
+    });
+
+    rvrMetadataLayerPromise = fetch(`${service.url}?${params.toString()}`, {
+      headers: { Accept: 'application/xml,text/xml,application/vnd.ogc.wms_xml' }
+    })
+      .then(response => {
+        if (!response.ok) throw new Error(`${service.label}: HTTP ${response.status} bei GetCapabilities`);
+        return response.text();
+      })
+      .then(xmlText => {
+        const xml = new DOMParser().parseFromString(xmlText, 'application/xml');
+        if (xml.querySelector('parsererror')) {
+          throw new Error(`${service.label}: GetCapabilities konnte nicht gelesen werden.`);
+        }
+
+        const candidates = [...xml.getElementsByTagNameNS('*', 'Layer')]
+          .map(layer => ({
+            name: getDirectXmlChildText(layer, 'Name'),
+            title: getDirectXmlChildText(layer, 'Title')
+          }))
+          .filter(layer => layer.name && /metadaten|metadata/i.test(layer.title));
+
+        const metadataLayer = candidates.find(layer => /dop|orthophoto/i.test(layer.title)) ?? candidates[0];
+        if (!metadataLayer) {
+          throw new Error(`${service.label}: Metadaten-Layer wurde in GetCapabilities nicht gefunden.`);
+        }
+        return metadataLayer.name;
+      })
+      .catch(error => {
+        rvrMetadataLayerPromise = null;
+        throw error;
+      });
+  }
+
+  return rvrMetadataLayerPromise;
+}
+
+async function queryRvrServiceAtTime(service, infoLayer, time, east, north) {
+  const buffer = 0.5;
+  const params = new URLSearchParams({
+    language: 'ger',
+    SERVICE: 'WMS',
+    VERSION: '1.3.0',
+    REQUEST: 'GetFeatureInfo',
+    BBOX: `${east - buffer},${north - buffer},${east + buffer},${north + buffer}`,
+    CRS: 'EPSG:25832',
+    WIDTH: '101',
+    HEIGHT: '101',
+    LAYERS: infoLayer,
+    STYLES: '',
+    FORMAT: 'image/png',
+    QUERY_LAYERS: infoLayer,
+    INFO_FORMAT: 'text/html',
+    I: '50',
+    J: '50',
+    FEATURE_COUNT: '100',
+    TIME: time
+  });
+
+  const response = await fetch(`${service.url}?${params.toString()}`, {
+    headers: { Accept: 'text/html,application/xhtml+xml' }
+  });
+  if (!response.ok) throw new Error(`${service.label} ${time}: HTTP ${response.status}`);
+
+  const html = await response.text();
+  const flightDates = extractDates(html).sort();
+  if (!flightDates.length) return [];
+  // Ein WMS-T-Bild je Darstellungsjahr; das erste Datum dient nur der Sortierung.
+  return [{
+    key: `${service.id}|${service.imageLayer(time)}|${time}`,
+    year: time,
+    date: flightDates[0],
+    flightDates,
+    queryCoordinates: [east, north],
+    time,
+    serviceId: service.id,
+    serviceLabel: service.label,
+    serviceShortLabel: service.shortLabel,
+    infoLayer,
+    imageLayer: service.imageLayer(time)
+  }];
+}
+
 async function queryService(service, east, north) {
-  const buffer = 10;
+  if (Array.isArray(service.timeValues)) {
+    if (service.coverage === COVERAGE_RVR) {
+      const coverage = await ensureRvrCoverageLoaded();
+      const [lng, lat] = proj4('EPSG:25832', 'EPSG:4326', [east, north]);
+      if (!isPointInsideCoverage({ lng, lat }, coverage)) return [];
+    }
+
+    const infoLayer = await getRvrMetadataLayerName(service);
+    const settled = await Promise.allSettled(
+      service.timeValues.map(time => queryRvrServiceAtTime(service, infoLayer, time, east, north))
+    );
+    const fulfilled = settled.flatMap(item => item.status === 'fulfilled' ? item.value : []);
+    if (fulfilled.length > 0) {
+      return service.id === 'rvr_dop' ? deduplicateRvrFlightDates(fulfilled) : fulfilled;
+    }
+
+    const firstFailure = settled.find(item => item.status === 'rejected');
+    if (firstFailure) throw firstFailure.reason;
+    return [];
+  }
+
+  const buffer = 0.5;
   const params = new URLSearchParams({
     language: 'ger',
     SERVICE: 'WMS',
@@ -2303,7 +2513,7 @@ function extractDates(html) {
   const candidates = [];
 
   for (const row of documentNode.querySelectorAll('tr')) {
-    if (!row.textContent?.toLowerCase().includes('bildflugdatum')) continue;
+    if (!/(?:bildflug|befliegungs|aufnahme|flug)datum/.test(row.textContent?.toLowerCase() ?? '')) continue;
     const cells = row.querySelectorAll('td, th');
     const value = cells.length >= 2 ? cells[cells.length - 1].textContent : row.textContent;
     candidates.push(value ?? '');
@@ -2356,7 +2566,9 @@ function renderResults() {
 
     const date = document.createElement('span');
     date.className = 'date-row-date';
-    date.textContent = formatDate(result.date);
+    date.textContent = result.serviceId === 'rvr_dop'
+      ? `Darstellungsjahr ${result.time} · ${formatRvrFlightDates(result)}`
+      : formatDate(result.date);
 
     const badge = document.createElement('span');
     badge.className = 'service-badge';
@@ -2418,10 +2630,23 @@ function updateSelectionCount() {
   elements.addLayersButton.disabled = aerialCount + supplementalCount === 0;
 }
 
+function getAerialLayerTitle(result) {
+  return result.serviceId === 'rvr_dop'
+    ? `Darstellungsjahr ${result.time} · ${result.serviceShortLabel}`
+    : `${formatDate(result.date)} · ${result.serviceShortLabel}`;
+}
+
 function formatDate(isoDate) {
   const [year, month, day] = isoDate.split('-');
   if (month === '00' || day === '00') return year;
   return `${day}.${month}.${year}`;
+}
+
+function formatRvrFlightDates(item) {
+  const dates = item.flightDates ?? (item.date ? [item.date] : []);
+  if (!dates.length) return '';
+  const label = dates.length === 1 ? 'Bildflugdatum' : 'Bildflugdaten';
+  return `${label} laut RVR-Metadaten am Auswahlpunkt: ${dates.map(formatDate).join(', ')}`;
 }
 
 function setMarker(lngLat) {
@@ -2458,15 +2683,19 @@ function addSelectedLayers() {
   let addedCount = 0;
 
   for (const result of selected) {
-    const imageKey = `${result.serviceId}|${result.imageLayer}`;
+    const imageKey = `${result.serviceId}|${result.imageLayer}|${result.time ?? ''}`;
     if (addedImageKeys.has(imageKey)) continue;
     addedImageKeys.add(imageKey);
     addWmsLayer({
       id: `image-${batchId}-${addedCount}`,
-      title: `${formatDate(result.date)} · ${result.serviceShortLabel}`,
-      subtitle: result.imageLayer,
+      title: getAerialLayerTitle(result),
+      subtitle: result.serviceId === 'rvr_dop'
+        ? formatRvrFlightDates(result)
+        : result.imageLayer,
       date: result.date,
+      ...(result.serviceId === 'rvr_dop' ? { queryCoordinates: result.queryCoordinates, flightDates: result.flightDates } : {}),
       year: result.year,
+      time: result.time,
       serviceShortLabel: result.serviceShortLabel,
       serviceId: result.serviceId,
       wmsLayer: result.imageLayer,
@@ -2478,7 +2707,7 @@ function addSelectedLayers() {
   }
 
   if (elements.metadataCheckbox.checked) {
-    const metadataServices = new Map(selected.map(result => [result.serviceId, result]));
+    const metadataServices = new Map(selected.filter(result => result.infoLayer).map(result => [result.serviceId, result]));
     let metadataIndex = 0;
     for (const result of metadataServices.values()) {
       addWmsLayer({
@@ -2562,21 +2791,22 @@ function addWmsLayer(layerConfig, { preserveOrder = false } = {}) {
 }
 
 function installWmsLayer(layer) {
+  const service = getWmsService(layer.serviceId);
+  if (!service) throw new Error(`Unbekannter WMS-Dienst: ${layer.serviceId}`);
   const params = new URLSearchParams({
     SERVICE: 'WMS',
     REQUEST: 'GetMap',
     VERSION: '1.3.0',
     LAYERS: getWmsLayersParam(layer),
     STYLES: getWmsStylesParam(layer),
-    FORMAT: 'image/png',
+    FORMAT: service.format ?? 'image/png',
     TRANSPARENT: 'true',
     CRS: 'EPSG:3857',
     BBOX: '{bbox-epsg-3857}',
     WIDTH: '256',
     HEIGHT: '256'
   });
-  const service = getWmsService(layer.serviceId);
-  if (!service) throw new Error(`Unbekannter WMS-Dienst: ${layer.serviceId}`);
+  if (layer.time) params.set('TIME', layer.time);
   const tileUrl = `${service.url}?${params.toString().replace('%7Bbbox-epsg-3857%7D', '{bbox-epsg-3857}')}`;
 
   if (!map.getSource(layer.sourceId)) {
@@ -2835,6 +3065,33 @@ function removeAllLayers() {
   showToast('Alle geladenen Kartenlayer wurden entfernt.');
 }
 
+function isCompleteFlightDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000-')) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+function deduplicateRvrFlightDates(items) {
+  const earliestByDateSet = new Map();
+  const dateSetKey = item => {
+    const dates = item.flightDates ?? [];
+    return dates.length && dates.every(isCompleteFlightDate)
+      ? [...new Set(dates)].sort().join('|') : null;
+  };
+  for (const item of items) {
+    const key = dateSetKey(item);
+    if (key === null) continue;
+    const previous = earliestByDateSet.get(key);
+    if (!previous || Number(item.time) < Number(previous.time)) {
+      earliestByDateSet.set(key, item);
+    }
+  }
+  return items.filter(item => {
+    const key = dateSetKey(item);
+    return key === null || earliestByDateSet.get(key) === item;
+  });
+}
+
 function preferCurrentDopForSameDate(items) {
   const currentDopDates = new Set(
     items
@@ -2842,10 +3099,20 @@ function preferCurrentDopForSameDate(items) {
       .map(item => item.date)
   );
 
+  // Geobasis NRW hat wegen der jahresreinen Luftbildlayer Vorrang vor RVR.
+  const nrwAerialServiceIds = new Set(services.filter(service => service.id !== 'rvr_dop').map(service => service.id));
+  const nrwFlightDates = new Set(items
+    .filter(item => nrwAerialServiceIds.has(item.serviceId) && isCompleteFlightDate(item.date))
+    .map(item => item.date));
+
   return items.filter(item => !(
     item.serviceId === 'wms_nw_hist_dop'
     && item.date
     && currentDopDates.has(item.date)
+  ) && !(
+    item.serviceId === 'rvr_dop'
+    && item.flightDates?.length > 0
+    && item.flightDates.some(date => isCompleteFlightDate(date) && nrwFlightDates.has(date))
   ));
 }
 
@@ -2853,7 +3120,8 @@ function getExportableLayers() {
   // Zusätzliche Absicherung für bereits geladene Layer: Auch wenn ein Nutzer
   // eine ältere Anwendungsversion ohne diese Filterung verwendet hat oder
   // Layer mehrfach hinzufügt, enthält die PDF bei gleichem Datum nur den DOP-
-  // und nicht zusätzlich den hist.-DOP-Layer.
+  // und nicht zusätzlich den hist.-DOP-Layer. Auch RVR-Doppelungen gegenüber
+  // Geobasis NRW werden ausgeschlossen.
   return preferCurrentDopForSameDate(
     state.loadedLayers.filter(layer => !layer.metadata)
   );
@@ -2998,21 +3266,22 @@ function getFixedScalePrintGeometry(lngLat, scaleDenominator) {
 }
 
 function buildPrintWmsUrl(layer, bbox, width, height) {
+  const service = getWmsService(layer.serviceId);
+  if (!service) throw new Error(`Unbekannter WMS-Dienst: ${layer.serviceId}`);
   const params = new URLSearchParams({
     SERVICE: 'WMS',
     REQUEST: 'GetMap',
     VERSION: '1.3.0',
     LAYERS: getWmsLayersParam(layer),
     STYLES: getWmsStylesParam(layer),
-    FORMAT: 'image/png',
+    FORMAT: service.format ?? 'image/png',
     TRANSPARENT: 'true',
     CRS: 'EPSG:3857',
     BBOX: bbox.join(','),
     WIDTH: String(width),
     HEIGHT: String(height)
   });
-  const service = getWmsService(layer.serviceId);
-  if (!service) throw new Error(`Unbekannter WMS-Dienst: ${layer.serviceId}`);
+  if (layer.time) params.set('TIME', layer.time);
   return `${service.url}?${params.toString()}`;
 }
 
@@ -3172,6 +3441,19 @@ function drawSelectedPoint(context, geometry, canvasWidth, canvasHeight) {
 }
 
 function getPdfLayerLabels(layer, includeSelectedPoint) {
+  if (layer.serviceId === 'rvr_dop' && !layer.metadata) {
+    // Ein Bildflugdatum darf nur dem tatsächlich abgefragten Punkt zugeordnet werden.
+    const coordinates = includeSelectedPoint && state.selectedPoint && layer.queryCoordinates
+      ? proj4('EPSG:4326', 'EPSG:25832', [state.selectedPoint.lng, state.selectedPoint.lat])
+      : null;
+    const samePoint = coordinates && Math.hypot(
+      coordinates[0] - layer.queryCoordinates[0], coordinates[1] - layer.queryCoordinates[1]
+    ) < 0.01;
+    return {
+      title: `Darstellungsjahr ${layer.time} · ${layer.serviceShortLabel}`,
+      subtitle: samePoint ? formatRvrFlightDates(layer) : ''
+    };
+  }
   if (layer.category === 'supplemental-map') {
     return {
       title: layer.pdfTitle ?? layer.title,
@@ -3212,16 +3494,21 @@ function createPageCanvas(wmsImage, layer, pageNumber, pageCount, geometry, expo
 
   const labels = getPdfLayerLabels(layer, exportOptions.includeSelectedPoint);
   const margin = 30;
-  const titleHeight = labels.subtitle ? 92 : 58;
+  const titleWidth = Math.min(980, canvas.width - margin * 2);
+  context.font = '24px system-ui, sans-serif';
+  const subtitleLines = !labels.subtitle ? [] : layer.serviceId === 'rvr_dop'
+    ? wrapCanvasText(context, labels.subtitle, titleWidth - 44)
+    : [labels.subtitle];
+  const titleHeight = subtitleLines.length ? 92 + (subtitleLines.length - 1) * 30 : 58;
   context.fillStyle = 'rgba(255, 255, 255, 0.90)';
-  context.fillRect(margin, margin, Math.min(980, canvas.width - margin * 2), titleHeight);
+  context.fillRect(margin, margin, titleWidth, titleHeight);
   context.fillStyle = '#2f2e30';
   context.font = '700 34px system-ui, sans-serif';
   context.fillText(labels.title, margin + 22, margin + 39);
   if (labels.subtitle) {
     context.fillStyle = '#5d5b5e';
     context.font = '24px system-ui, sans-serif';
-    context.fillText(labels.subtitle, margin + 22, margin + 72);
+    subtitleLines.forEach((line, index) => context.fillText(line, margin + 22, margin + 72 + index * 30));
   }
 
   const service = getWmsService(layer.serviceId);
@@ -3247,6 +3534,15 @@ function createPageCanvas(wmsImage, layer, pageNumber, pageCount, geometry, expo
     canvas.height - margin - 12
   );
 
+  if (layer.serviceId === 'rvr_dop') {
+    canvas.rvrLicenseLinkArea = {
+      x: canvas.width - margin - footerBoxWidth + 14,
+      y: canvas.height - margin - 38,
+      width: context.measureText(footerSource).width,
+      height: 38
+    };
+  }
+
   drawPdfScale(context, geometry, canvas.width, canvas.height);
   return canvas;
 }
@@ -3262,18 +3558,23 @@ function createErrorPageCanvas(layer, pageNumber, pageCount, error, exportOption
   context.fillStyle = '#2f2e30';
   context.font = '700 48px system-ui, sans-serif';
   context.fillText(labels.title, 90, 130);
+  let errorOffset = 0;
   if (labels.subtitle) {
     context.fillStyle = '#5d5b5e';
     context.font = '25px system-ui, sans-serif';
-    context.fillText(labels.subtitle, 90, 175);
+    const lines = layer.serviceId === 'rvr_dop'
+      ? wrapCanvasText(context, labels.subtitle, canvas.width - 180)
+      : [labels.subtitle];
+    lines.forEach((line, index) => context.fillText(line, 90, 175 + index * 32));
+    errorOffset = (lines.length - 1) * 32;
   }
   context.fillStyle = '#a12b2b';
   context.font = '700 34px system-ui, sans-serif';
-  context.fillText('Dieser Kartenlayer konnte nicht gerendert werden.', 90, 250);
+  context.fillText('Dieser Kartenlayer konnte nicht gerendert werden.', 90, 250 + errorOffset);
   context.fillStyle = '#5d5b5e';
   context.font = '25px system-ui, sans-serif';
   const message = String(error?.message ?? error ?? 'Unbekannter Fehler').slice(0, 180);
-  context.fillText(message, 90, 305);
+  context.fillText(message, 90, 305 + errorOffset);
   context.fillText(`Seite ${pageNumber}/${pageCount}`, 90, canvas.height - 90);
   drawPdfScale(context, geometry, canvas.width, canvas.height);
   canvas.dataset.renderError = 'true';
@@ -3300,7 +3601,7 @@ function getPdfAppendixDefinitions() {
     {
       id: 'general-sources',
       title: 'Datenquellen und weiterführende Informationen',
-      subtitle: 'Bezug aktueller und historischer Luftbilder bei Geobasis NRW'
+      subtitle: 'Bezug aktueller und historischer Luftbilder'
     }
   ];
 
@@ -3946,7 +4247,7 @@ function drawPdfCanvasLink(context, linkAreas, x, y, width, label, url, {
   return y + height;
 }
 
-function createGeneralSourcesPdfCanvas(pageNumber, pageCount) {
+function createGeneralSourcesPdfCanvas(pageNumber, pageCount, includesRvr) {
   const page = createPdfInfoPageCanvas(
     'Datenquellen und weiterführende Informationen',
     pageNumber,
@@ -3960,7 +4261,7 @@ function createGeneralSourcesPdfCanvas(pageNumber, pageCount) {
   context.fillText('Bezug der verwendeten Luftbilder', 120, 300);
   let y = drawCanvasParagraph(
     context,
-    'Die hier verwendeten aktuellen und historischen Luftbilder können kostenfrei bei Geobasis NRW als Download oder per Geodatendienst (WMS) bezogen werden:',
+    'Aktuelle und historische Luftbilder von Geobasis NRW können kostenfrei als Download oder per Geodatendienst (WMS) bezogen werden:',
     120,
     360,
     2050,
@@ -3987,6 +4288,24 @@ function createGeneralSourcesPdfCanvas(pageNumber, pageCount) {
     GEOBASIS_NRW_HISTORICAL_AERIAL_INFO_URL,
     { fontSize: 30, height: 72 }
   ) + 58;
+
+  if (includesRvr) {
+    context.fillStyle = '#2f2e30';
+    context.font = '700 30px system-ui, sans-serif';
+    context.fillText('Digitale Orthophotos des Regionalverbands Ruhr (RVR)', 120, y);
+    y += 28;
+    y = drawPdfCanvasLink(
+      context, linkAreas, 120, y, 2050,
+      'Luftbilder des RVR – weiterführende Informationen', RVR_AERIAL_INFO_URL,
+      { fontSize: 27, height: 72 }
+    ) + 35;
+    y = drawCanvasParagraph(
+      context,
+      'Das Darstellungsjahr bezeichnet den gewählten WMS-T-Stand. Die angegebenen Bildflugdaten stammen aus den RVR-Metadaten am Auswahlpunkt. Bei mehreren Daten ist das genaue Aufnahmedatum am Punkt nicht eindeutig.',
+      120, y, 2050,
+      { font: '25px system-ui, sans-serif', lineHeight: 38, color: '#454346' }
+    ) + 38;
+  }
 
   context.fillStyle = '#f5f5f6';
   context.fillRect(120, y, 2050, 250);
@@ -4247,7 +4566,9 @@ async function addPdfAppendixPages(pdf, exportLayers, statusCallback = () => {})
     statusCallback(`Seite ${entry.pageNumber} von ${pageCount}: ${entry.title}`);
     let page;
     if (entry.id === 'general-sources') {
-      page = createGeneralSourcesPdfCanvas(entry.pageNumber, pageCount);
+      page = createGeneralSourcesPdfCanvas(
+        entry.pageNumber, pageCount, exportLayers.some(layer => layer.serviceId === 'rvr_dop')
+      );
     } else if (entry.id === 'kreis-viersen-historical-maps') {
       page = createKreisViersenHistoricalInfoPdfCanvas(entry.pageNumber, pageCount);
     } else if (entry.id === 'kreis-viersen-timeline') {
@@ -4432,11 +4753,14 @@ function makeQgisWmsDatasource(layer) {
     'crs=EPSG:25832',
     'dpiMode=7',
     'featureCount=10',
-    'format=image/png'
+    `format=${encodeURIComponent(service.format ?? 'image/png')}`
   ];
   layers.forEach(layerName => parts.push(`layers=${encodeURIComponent(layerName)}`));
   layers.forEach(() => parts.push('styles='));
-  parts.push(`url=${encodeURIComponent(service.url)}`);
+  const serviceUrl = layer.time
+    ? `${service.url}${service.url.includes('?') ? '&' : '?'}TIME=${encodeURIComponent(layer.time)}`
+    : service.url;
+  parts.push(`url=${encodeURIComponent(serviceUrl)}`);
   return parts.join('&');
 }
 
@@ -4746,6 +5070,9 @@ async function exportLoadedLayersToPdf({ filename = makePdfFilename() } = {}) {
       const imageData = pageCanvas.toDataURL('image/jpeg', 0.9);
       pdf.addPage('a4', 'landscape');
       pdf.addImage(imageData, 'JPEG', 0, 0, PDF_PAGE_WIDTH_MM, PDF_PAGE_HEIGHT_MM, undefined, 'FAST');
+      if (pageCanvas.rvrLicenseLinkArea) {
+        addCanvasRectPdfLink(pdf, pageCanvas.rvrLicenseLinkArea, { url: RVR_LICENSE_URL });
+      }
       await new Promise(resolve => setTimeout(resolve, 0));
     }
 
@@ -4865,6 +5192,9 @@ async function exportSimpleLayersToPdf({ filename = makePdfFilename(), isAuto = 
       const imageData = pageCanvas.toDataURL('image/jpeg', 0.9);
       pdf.addPage('a4', 'landscape');
       pdf.addImage(imageData, 'JPEG', 0, 0, PDF_PAGE_WIDTH_MM, PDF_PAGE_HEIGHT_MM, undefined, 'FAST');
+      if (pageCanvas.rvrLicenseLinkArea) {
+        addCanvasRectPdfLink(pdf, pageCanvas.rvrLicenseLinkArea, { url: RVR_LICENSE_URL });
+      }
       if (isAuto) {
         setAutoPrintStatus({
           title: 'PDF wird erstellt',

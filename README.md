@@ -16,6 +16,7 @@ https://kreis-viersen.usercontent.opencode.de/geschichte-eines-grundstuecks
 - Adresssuche mit Photon auf Basis von OpenStreetMap
 - NRW-weite Flurstückssuche per Auswahl oder Direktsuche über ALKIS
 - Abfrage historischer und aktueller Luftbilder von Geobasis NRW
+- zusätzliche Digitale Orthophotos des Regionalverbands Ruhr (RVR) mit Darstellungsjahren 2006–2025 innerhalb des RVR-Gebiets
 - Einbindung historischer Kartenwerke, Basiskarten und Flurkarten
 - einfache automatische PDF-Erstellung
 - erweiterte Auswahl, Sortierung und Darstellung der Themen
@@ -92,6 +93,9 @@ Die tatsächlich angebotenen Inhalte hängen vom Auswahlpunkt, von der regionale
 - aktuelle Digitale Orthophotos (DOP)
 - aktuelle InVeKoS Orthophotos (iDOP)
 - vorläufige Digitale Orthophotos (vDOP)
+- Digitale Orthophotos des Regionalverbands Ruhr (RVR), Darstellungsjahre 2006–2025 (regional begrenzt)
+
+Die RVR-Luftbilder werden über einen zeitabhängigen [WMS-Dienst](https://geodaten.metropoleruhr.de/dop/dop?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0) (WMS-T) eingebunden. Die regionale Verfügbarkeit wird anhand der lokal hinterlegten RVR-Gebietsgrenze geprüft. Pro RVR-Darstellungsjahr wird ein Luftbild angeboten; mehrere Bildflugdaten aus den Metadaten am Auswahlpunkt werden gemeinsam angegeben. Bei identischen vollständigen Datumsmengen bleibt das früheste RVR-Darstellungsjahr erhalten. Die jahresreinen Luftbildlayer von Geobasis NRW haben Vorrang: Ein RVR-Luftbild entfällt bereits, wenn mindestens eines seiner vollständigen Bildflugdaten mit einem Bildflugdatum von Geobasis NRW übereinstimmt. Unvollständige Bildflugdaten werden nicht für den Datumsabgleich verwendet.
 
 ### Karten und Katasterinformationen
 
@@ -237,7 +241,7 @@ Die Anwendung greift direkt auf externe WMS- und Suchdienste zu. Einzelne Inhalt
 
 Der Quellcode steht unter der **European Union Public Licence 1.2 (EUPL-1.2)**. Der vollständige Lizenztext liegt in der Datei [`LICENSE`](LICENSE).
 
-Die eingebundenen Geodaten unterliegen den jeweils angegebenen Nutzungsbedingungen. In der Anwendung und in den erzeugten PDF-Dateien werden die zugehörigen Quellen- und Lizenzhinweise ausgegeben. Die OpenStreetMap-Hintergrundkarte wird mit der Attribution **© OpenStreetMap-Mitwirkende · ODbL** verwendet.
+Die eingebundenen Geodaten unterliegen den jeweils angegebenen Nutzungsbedingungen. In der Anwendung und in den erzeugten PDF-Dateien werden die zugehörigen Quellen- und Lizenzhinweise ausgegeben. Für die RVR-Luftbilder lautet der Quellen- und Lizenzhinweis **© RVR, [Datenlizenz Deutschland – Namensnennung – Version 2.0](https://www.govdata.de/dl-de/by-2-0)**. Das Darstellungsjahr bezeichnet den über WMS-T gewählten Stand. Die Bildflugdaten stammen aus den RVR-Metadaten am Auswahlpunkt und gelten nicht für den gesamten Kartenausschnitt. Bei mehreren Daten lässt sich das genaue Aufnahmedatum am Punkt daraus nicht eindeutig bestimmen. Die OpenStreetMap-Hintergrundkarte wird mit der Attribution **© OpenStreetMap-Mitwirkende · ODbL** verwendet.
 
 Das in der Anwendung verwendete openCode-Logo ist nicht Bestandteil dieser Lizenz. Die Verwendung des Logos erfolgt mit freundlicher Genehmigung von [openCode](https://opencode.de/) und unterliegt dem Markenrecht.
 
