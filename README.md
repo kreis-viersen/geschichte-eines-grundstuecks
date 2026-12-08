@@ -16,7 +16,7 @@ https://kreis-viersen.usercontent.opencode.de/geschichte-eines-grundstuecks
 - Adresssuche mit Photon auf Basis von OpenStreetMap
 - NRW-weite Flurstückssuche per Auswahl oder Direktsuche über ALKIS
 - Abfrage historischer und aktueller Luftbilder von Geobasis NRW
-- zusätzliche Digitale Orthophotos des Regionalverbands Ruhr (RVR) mit Darstellungsjahren 2006–2025 innerhalb des RVR-Gebiets
+- zusätzliche Digitale Orthophotos des Regionalverbands Ruhr (RVR) mit Darstellungsjahren 2006–heute innerhalb des RVR-Gebiets
 - Einbindung historischer Kartenwerke, Basiskarten und Flurkarten
 - einfache automatische PDF-Erstellung
 - erweiterte Auswahl, Sortierung und Darstellung der Themen
@@ -93,7 +93,7 @@ Die tatsächlich angebotenen Inhalte hängen vom Auswahlpunkt, von der regionale
 - aktuelle Digitale Orthophotos (DOP)
 - aktuelle InVeKoS Orthophotos (iDOP)
 - vorläufige Digitale Orthophotos (vDOP)
-- Digitale Orthophotos des Regionalverbands Ruhr (RVR), Darstellungsjahre 2006–2025 (regional begrenzt)
+- Digitale Orthophotos des Regionalverbands Ruhr (RVR), Darstellungsjahre 2006–heute (regional begrenzt)
 
 Die RVR-Luftbilder werden über einen zeitabhängigen [WMS-Dienst](https://geodaten.metropoleruhr.de/dop/dop?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0) (WMS-T) eingebunden. Die regionale Verfügbarkeit wird anhand der lokal hinterlegten RVR-Gebietsgrenze geprüft. Pro RVR-Darstellungsjahr wird ein Luftbild angeboten; mehrere Bildflugdaten aus den Metadaten am Auswahlpunkt werden gemeinsam angegeben. Bei identischen vollständigen Datumsmengen bleibt das früheste RVR-Darstellungsjahr erhalten. Die jahresreinen Luftbildlayer von Geobasis NRW haben Vorrang: Ein RVR-Luftbild entfällt bereits, wenn mindestens eines seiner vollständigen Bildflugdaten mit einem Bildflugdatum von Geobasis NRW übereinstimmt. Unvollständige Bildflugdaten werden nicht für den Datumsabgleich verwendet.
 
