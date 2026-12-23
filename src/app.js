@@ -2355,7 +2355,7 @@ function getDirectXmlChildText(node, localName) {
   return '';
 }
 
-async function getRvrMetadataLayerName(service) {
+async function getRvrMetadataLayerName(service, signal) {
   if (!rvrMetadataLayerPromise) {
     const params = new URLSearchParams({
       SERVICE: 'WMS',
@@ -2364,6 +2364,7 @@ async function getRvrMetadataLayerName(service) {
     });
 
     rvrMetadataLayerPromise = fetch(`${service.url}?${params.toString()}`, {
+      signal,
       headers: { Accept: 'application/xml,text/xml,application/vnd.ogc.wms_xml' }
     })
       .then(response => {
@@ -2398,7 +2399,7 @@ async function getRvrMetadataLayerName(service) {
   return rvrMetadataLayerPromise;
 }
 
-async function queryRvrServiceAtTime(service, infoLayer, time, east, north) {
+async function queryRvrServiceAtTime(service, infoLayer, time, east, north, signal) {
   const buffer = 0.5;
   const params = new URLSearchParams({
     language: 'ger',
@@ -2421,6 +2422,7 @@ async function queryRvrServiceAtTime(service, infoLayer, time, east, north) {
   });
 
   const response = await fetch(`${service.url}?${params.toString()}`, {
+    signal,
     headers: { Accept: 'text/html,application/xhtml+xml' }
   });
   if (!response.ok) throw new Error(`${service.label} ${time}: HTTP ${response.status}`);
@@ -2452,9 +2454,10 @@ async function queryService(service, east, north) {
       if (!isPointInsideCoverage({ lng, lat }, coverage)) return [];
     }
 
-    const infoLayer = await getRvrMetadataLayerName(service);
+    const signal = AbortSignal.timeout(5_000); // Gemeinsam für GetCapabilities und alle RVR-Jahrgänge
+    const infoLayer = await getRvrMetadataLayerName(service, signal);
     const settled = await Promise.allSettled(
-      service.timeValues.map(time => queryRvrServiceAtTime(service, infoLayer, time, east, north))
+      service.timeValues.map(time => queryRvrServiceAtTime(service, infoLayer, time, east, north, signal))
     );
     const fulfilled = settled.flatMap(item => item.status === 'fulfilled' ? item.value : []);
     if (fulfilled.length > 0) {
